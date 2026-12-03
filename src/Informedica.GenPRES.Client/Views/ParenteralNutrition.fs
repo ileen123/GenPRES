@@ -29,9 +29,6 @@ module ParenteralNutrition =
     open NutritionSlot
 
 
-    let private autoMarginSx = {| marginLeft = "auto" |}
-
-
     /// Shows one parenteral order in a collapsible panel. The summary shows the administration and a
     /// remove button; the details show the composition and dose type, the components and the
     /// administration fields.
@@ -39,6 +36,8 @@ module ParenteralNutrition =
     let private SlotView
         (props:
             {|
+                // the id of the card, so one card on the page is open at a time
+                cardId: string
                 nutritionContext: OrderContext
                 plan: OrderPlan
                 evaluateContext: string * Api.OrderViewCommand -> unit
@@ -136,97 +135,65 @@ module ParenteralNutrition =
         // every slot ends in one bar: reset on the left, prescribe on the right
         let actionBar = prescribeBar getTerm slot.ResetAction props.onPrescribe
 
-        // Adds room above the divider under the components. It uses padding, because the parent Stack
-        // sets the top margin and the divider line is drawn at the bottom of its box.
-        let dividerSx = {| paddingTop = 1 |}
-
+        // The components with their total volume, as one block.
         let preparationSection =
             JSX.jsx
                 $"""
-            import Divider from '@mui/material/Divider';
-            <>
+            import Stack from '@mui/material/Stack';
+            <Stack direction="column" spacing={2}>
+                {blockTitle "Componenten"}
                 {slot.ComponentHeader}
                 {slot.ComponentRows |> unbox<seq<ReactElement>> |> React.Fragment}
                 {slot.CompositionNotice}
-                <Divider sx={dividerSx} />
                 {totalVolumeRow}
-            </>
-            """
-
-        // Padding, not margin, because the parent Stack sets the top margin of its children.
-        let actionBarSx = {| paddingTop = 1 |}
-
-        let details =
-            JSX.jsx
-                $"""
-            import Stack from '@mui/material/Stack';
-            import Box from '@mui/material/Box';
-            <Stack direction={"column"} spacing={1} sx={columnsContainerSx}>
-                {preparationSection}
-                {slot.AdministrationHeading}
-                {administrationRow}
-                <Box sx={actionBarSx}>
-                    {actionBar}
-                </Box>
             </Stack>
             """
 
-        let filterSx = {| columnsContainerSx with marginBottom = 2 |}
+        // the administration fields under their title, as one block
+        let administrationSection =
+            JSX.jsx
+                $"""
+            import Stack from '@mui/material/Stack';
+            <Stack direction="column" spacing={2}>
+                {slot.AdministrationHeading}
+                {administrationRow}
+            </Stack>
+            """
 
-        // While the component rows show their columns side by side, the composition spans the component
-        // and quantity columns and ends where the quantity fields end, before the room of their severity
-        // mark; the dose type takes the range column.
-        let compositionRowSx =
-            createObj
-                [
-                    "display" ==> "grid"
-                    "gridTemplateColumns" ==> "minmax(0, 1fr)"
-                    "gap" ==> 2
-                    columnsQuery ==> {| gridTemplateColumns = "minmax(0, 7.5fr) minmax(0, 4.5fr)" |}
-                ]
-
-        let compositionSx =
-            createObj
-                [
-                    columnsQuery
-                    ==> {| paddingRight = $"%i{Components.QuantityField.markWidth}px" |}
-                ]
-
-        // the composition and the dose type side by side, once there is a dose type to choose
-        let compositionRow =
-            if isNull doseTypeFilter then
-                null
-            else
-                JSX.jsx
-                    $"""
-                import Box from '@mui/material/Box';
-                <Box sx={compositionRowSx}>
-                    <Box sx={compositionSx}>
-                        {genericFilter}
-                    </Box>
-                    <Box>
-                        {doseTypeFilter}
-                    </Box>
-                </Box>
-                """
 
         let filterControls =
             JSX.jsx
                 $"""
             import Stack from '@mui/material/Stack';
-            <Stack direction="column" spacing={2} sx={filterSx}>
-                {if isNull compositionRow then
-                     genericFilter
-                 else
-                     compositionRow}
+            <Stack direction="column" spacing={2}>
+                {blockTitle "Samenstelling en doseertype"}
+                {compositionRow genericFilter doseTypeFilter slot.DoseTypeHint}
                 {slot.IndicationFilter}
                 {slot.ScenarioNotice}
             </Stack>
             """
 
-        let orderDetails = if slot.Order.IsSome then details else null
+        let hasOrder = slot.Order.IsSome
 
-        let expanded, setExpanded = React.useState true
+        // The blocks of the slot under each other, with room and a line between them, so each block
+        // reads as one part: the composition, then once there is an order the components and the
+        // administration.
+        let blocks =
+            JSX.jsx
+                $"""
+            import Stack from '@mui/material/Stack';
+            import Divider from '@mui/material/Divider';
+            <Stack direction="column" spacing={4} divider={{<Divider flexItem />}} sx={columnsContainerSx}>
+                {filterControls}
+                {if hasOrder then preparationSection else null}
+                {if hasOrder then administrationSection else null}
+            </Stack>
+            """
+
+        // the bar with reset and prescribe ends the card, once there is an order
+        let footer = if hasOrder then slotFooter actionBar else null
+
+        let expanded, toggle = useCardOpen props.cardId
 
         let removeButton =
             match props.onRemove with
@@ -260,29 +227,22 @@ module ParenteralNutrition =
             </Box>
             """
 
-        let children =
-            JSX.jsx
-                $"""
-            import React from 'react';
-
-            <React.Fragment>
-                {filterControls}
-                {orderDetails}
-            </React.Fragment>
-            """
+        let children = slotBody blocks footer
 
         Components.Disclosure.View
             {|
                 isOpen = expanded
-                onToggle = fun () -> setExpanded (not expanded)
+                onToggle = toggle
                 summary = summary
                 children = children
                 summaryPlacement = Components.Disclosure.SummaryPlacement.Stacks
                 isMobile = slot.IsMobile
-                detailsPaddingTop = if slot.IsMobile then None else Some 4
+                detailsPaddingTop = if slot.IsMobile then None else Some 3
                 ariaControls = None
                 summaryId = None
+                highlightOnlyWhenOpen = true
             |}
+        |> slotCard
 
 
     /// Shows the parenteral section: a heading with the print button, a collapsible panel per slot, and
@@ -328,6 +288,7 @@ module ParenteralNutrition =
         let slotOf (slot: Client.SlotView, nc: OrderContext) =
             SlotView
                 {|
+                    cardId = slot.Id
                     nutritionContext = nc
                     plan = plan
                     evaluateContext = fun (_, cmd) -> props.nutrition.SlotCommand(slot.Id, cmd)
@@ -390,7 +351,7 @@ module ParenteralNutrition =
         import Button from '@mui/material/Button';
         import PrintIcon from '@mui/icons-material/Print';
 
-        <React.Fragment>
+        <Stack direction="column" spacing={3}>
             <Stack direction="row" sx={alignCenterSx} spacing={1}>
                 <Typography variant="h6">{Terms.``Nutrition Parenteral Section`` |> getTerm "Parenteral"}</Typography>
                 <Button color="primary" size="small" disabled={printDisabled} onClick={fun _ -> setPrintOpen true} startIcon={{<PrintIcon />}}>
@@ -402,5 +363,5 @@ module ParenteralNutrition =
                 {addButtons |> unbox<seq<ReactElement>> |> React.Fragment}
             </Stack>
             {printDialog}
-        </React.Fragment>
+        </Stack>
         """

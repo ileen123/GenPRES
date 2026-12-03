@@ -37,6 +37,7 @@ module EnteralNutrition =
         (frequency: JSX.Element)
         (doseQuantity: JSX.Element)
         (dosePerTime: JSX.Element)
+        (action: JSX.Element)
         =
         let containerSx =
             {| Components.QuantityField.dropUnusedSlotsSx with
@@ -45,14 +46,16 @@ module EnteralNutrition =
             |}
 
         // The least row width: the first item with the room for a severity mark, the frequency with its
-        // inner buttons, the dose with all its buttons, the dose per time without buttons, and the gaps.
+        // inner buttons, the dose with all its buttons, the dose per time without buttons, the column of
+        // the remove button, and the gaps.
         let rowWidth =
             200
             + Components.QuantityField.markWidth
             + Components.QuantityField.fieldWidthInnerSlots
             + Components.QuantityField.fieldWidth
             + Components.QuantityField.fieldWidthWithoutSlots
-            + 3 * 16
+            + 40
+            + 4 * 16
 
         let flexSx =
             createObj
@@ -93,6 +96,18 @@ module EnteralNutrition =
         let doseQuantityItemSx = columnSx Components.QuantityField.fieldWidth
         let dosePerTimeItemSx = columnSx Components.QuantityField.fieldWidthWithoutSlots
 
+        // The last column holds the remove button of a supplement, at the right edge where the remove
+        // button of the feeding stands in its heading; the feeding row leaves it empty, so the columns
+        // of the feeding and its supplements stay in line.
+        let actionItemSx =
+            {|
+                flex = "0 0 40px"
+                display = "flex"
+                justifyContent = "flex-end"
+                alignItems = "center"
+                minHeight = 40
+            |}
+
         JSX.jsx
             $"""
         import Box from '@mui/material/Box';
@@ -109,6 +124,9 @@ module EnteralNutrition =
                 </Box>
                 <Box sx={dosePerTimeItemSx}>
                     {dosePerTime}
+                </Box>
+                <Box sx={actionItemSx}>
+                    {action}
                 </Box>
             </Box>
         </Box>
@@ -167,7 +185,7 @@ module EnteralNutrition =
                 minHeight = 40
             |}
 
-        let nameWithBin =
+        let name =
             JSX.jsx
                 $"""
             import Box from '@mui/material/Box';
@@ -175,7 +193,6 @@ module EnteralNutrition =
 
             <Box sx={nameSx}>
                 <Typography>{OrderContextText.offerName props.offer.Context}</Typography>
-                {bin}
             </Box>
             """
 
@@ -184,7 +201,7 @@ module EnteralNutrition =
         import Stack from '@mui/material/Stack';
         <Stack direction="column" spacing={1}>
             {slot.ScenarioNotice}
-            {fieldRow nameWithBin slot.FrequencyControl slot.DoseQuantityControl slot.DosePerTimeAdjustDisplay}
+            {fieldRow name slot.FrequencyControl slot.DoseQuantityControl slot.DosePerTimeAdjustDisplay bin}
         </Stack>
         """
 
@@ -252,6 +269,8 @@ module EnteralNutrition =
     let private SlotView
         (props:
             {|
+                // the id of the card, so one card on the page is open at a time
+                cardId: string
                 nutritionContext: OrderContext
                 plan: OrderPlan
                 evaluateContext: string * Api.OrderViewCommand -> unit
@@ -285,7 +304,7 @@ module EnteralNutrition =
         let doseQtyControl = slot.DoseQuantityControl
         let dosePerTimeAdjDisplay = slot.DosePerTimeAdjustDisplay
 
-        let frequencyDoseRow = fieldRow genericFilter frequencyControl doseQtyControl dosePerTimeAdjDisplay
+        let frequencyDoseRow = fieldRow genericFilter frequencyControl doseQtyControl dosePerTimeAdjDisplay null
 
         let context: Global.Context = React.useContext Global.context
         let getTerm = Global.getLocalizedTerm props.localizationTerms context.Localization
@@ -294,47 +313,101 @@ module EnteralNutrition =
             if props.offers |> Array.isEmpty && props.addOffer.IsNone then
                 null
             else
-                Components.SectionHeading.View
-                    {|
-                        label = Terms.``Nutrition Enteral Supplements`` |> getTerm "Enteral supplements"
-                        action = None
-                    |}
+                Terms.``Nutrition Enteral Supplements``
+                |> getTerm "Enteral supplements"
+                |> blockTitle
 
-        let details =
-            JSX.jsx
-                $"""
-            import Stack from '@mui/material/Stack';
-            <Stack direction={"column"} spacing={1} >
-                {frequencyDoseRow}
-                {slot.RateControl}
-                {offersHeading}
-                {props.offers |> unbox<seq<ReactElement>> |> React.Fragment}
-                {props.addOffer |> Option.defaultValue null}
-                {prescribeBar getTerm slot.ResetAction props.onPrescribe}
-            </Stack>
-            """
+        let hasOrder = slot.Order.IsSome
 
-        let filterSx = {| marginBottom = 2 |}
-
-        // Once there is an order, the composition filter moves into the row with the fields.
+        // The choice of the feeding as one block, as in the parenteral cards. Once there is an order,
+        // the composition filter moves into the row with the fields.
         let filterControls =
             JSX.jsx
                 $"""
             import Stack from '@mui/material/Stack';
-            <Stack direction="column" spacing={2} sx={filterSx}>
-                {if slot.Order.IsSome then null else genericFilter}
+            <Stack direction="column" spacing={2}>
+                {blockTitle "Samenstelling en doseertype"}
+                {if hasOrder then
+                     slot.DoseTypeFilter
+                 else
+                     compositionRow genericFilter slot.DoseTypeFilter slot.DoseTypeHint}
                 {slot.IndicationFilter}
-                {slot.DoseTypeFilter}
                 {slot.ScenarioNotice}
             </Stack>
             """
 
-        let orderDetails = if slot.Order.IsSome then details else null
+        // the administration fields under their title, as one block
+        let administrationSection =
+            JSX.jsx
+                $"""
+            import Stack from '@mui/material/Stack';
+            <Stack direction="column" spacing={2}>
+                {slot.AdministrationHeading}
+                {frequencyDoseRow}
+                {slot.RateControl}
+            </Stack>
+            """
+
+        // the supplements of the feeding with the button that adds one, as one block
+        let offersSection =
+            if props.offers |> Array.isEmpty && props.addOffer.IsNone then
+                null
+            else
+                JSX.jsx
+                    $"""
+                import Stack from '@mui/material/Stack';
+                import Box from '@mui/material/Box';
+                <Stack direction="column" spacing={2}>
+                    {Terms.``Nutrition Enteral Supplements``
+                     |> getTerm "Enteral supplements"
+                     |> blockTitle}
+                    {props.offers |> unbox<seq<ReactElement>> |> React.Fragment}
+                    <Box>
+                        {props.addOffer |> Option.defaultValue null}
+                    </Box>
+                </Stack>
+                """
+
+        // Once there is an order, the composition moves into the row with the fields; the block is left
+        // out when nothing else is in it.
+        let filterBlock =
+            if
+                hasOrder
+                && isNull slot.DoseTypeFilter
+                && isNull slot.IndicationFilter
+                && isNull slot.ScenarioNotice
+            then
+                null
+            else
+                filterControls
+
+        // The blocks of the card under each other, with room and a line between them, as in the
+        // parenteral cards.
+        let blocks =
+            JSX.jsx
+                $"""
+            import Stack from '@mui/material/Stack';
+            import Divider from '@mui/material/Divider';
+            <Stack direction="column" spacing={4} divider={{<Divider flexItem />}} sx={columnsContainerSx}>
+                {filterBlock}
+                {if hasOrder then administrationSection else null}
+                {if hasOrder then offersSection else null}
+            </Stack>
+            """
+
+        // the bar with reset and prescribe ends the card, once there is an order
+        let footer =
+            if hasOrder then
+                prescribeBar getTerm slot.ResetAction props.onPrescribe |> slotFooter
+            else
+                null
 
         // The controls that send a request also wait while a field counts its step clicks. The page
         // itself stays enabled then, because the counting field is on the page.
         let counting = React.useContext Global.counting
         let waiting = props.busy || counting.Counting
+
+        let expanded, toggle = useCardOpen props.cardId
 
         let removeButton =
             match props.onRemove with
@@ -348,29 +421,46 @@ module EnteralNutrition =
                     |}
             | None -> null
 
-        // The heading shows the chosen feeding, or the category before one is chosen, with the remove
-        // button beside it.
-        let heading =
-            Components.SectionHeading.View
-                {|
-                    label = props.nutritionContext.Filter.Generic |> Option.defaultValue slot.Label
-                    action = Some removeButton
-                |}
+        // The summary of the card shows the chosen feeding, or the category before one is chosen, its
+        // administration, and the remove button at the right edge, as in the parenteral cards.
+        let summary =
+            let adminSummary =
+                match props.nutritionContext.Scenarios with
+                | [| sc |] -> adminSummary sc.Order
+                | _ -> null
 
-        JSX.jsx
-            $"""
-        import Box from '@mui/material/Box';
+            JSX.jsx
+                $"""
+            import Typography from '@mui/material/Typography';
+            import Box from '@mui/material/Box';
 
-        <Box>
-            {heading}
-            {filterControls}
-            {orderDetails}
-        </Box>
-        """
+            <Box sx={flexOverflowSx}>
+                <Typography sx={summaryLabelSx}>{props.nutritionContext.Filter.Generic |> Option.defaultValue slot.Label}</Typography>
+                {adminSummary}
+                <Box sx={autoMarginSx}>
+                    {removeButton}
+                </Box>
+            </Box>
+            """
+
+        Components.Disclosure.View
+            {|
+                isOpen = expanded
+                onToggle = toggle
+                summary = summary
+                children = slotBody blocks footer
+                summaryPlacement = Components.Disclosure.SummaryPlacement.Stacks
+                isMobile = slot.IsMobile
+                detailsPaddingTop = if slot.IsMobile then None else Some 3
+                ariaControls = None
+                summaryId = None
+                highlightOnlyWhenOpen = true
+            |}
+        |> slotCard
 
 
-    /// Shows the enteral section: one collapsible panel with the feeding slots, the administration of
-    /// each in its summary, and the button that starts a feeding slot. A supplement is offered inside a
+    /// Shows the enteral section: a card per feeding slot, as the parenteral section shows a card per
+    /// slot, and below them the button that starts a feeding slot. A supplement is offered inside a
     /// feeding slot and is not started on its own.
     [<JSX.Component>]
     let Section
@@ -387,10 +477,6 @@ module EnteralNutrition =
         =
         let context: Global.Context = React.useContext Global.context
         let getTerm = Global.getLocalizedTerm props.localizationTerms context.Localization
-
-        let isMobile = Mui.Hooks.useIsMobile ()
-
-        let expanded, setExpanded = React.useState true
 
         let plan = props.plan
 
@@ -456,6 +542,7 @@ module EnteralNutrition =
 
             SlotView
                 {|
+                    cardId = slot.Id
                     nutritionContext = nc
                     plan = plan
                     evaluateContext = fun (_, cmd) -> props.nutrition.SlotCommand(slot.Id, cmd)
@@ -478,59 +565,17 @@ module EnteralNutrition =
                     disabled = waiting
                 |}
 
-        let summary =
-            let adminSummaries =
-                slotsShown
-                |> List.choose (fun (slot, nc) ->
-                    match nc.Scenarios with
-                    | [| sc |] -> (slot.Id, adminSummary sc.Order) |> Some
-                    | _ -> None
-                )
-                |> List.toArray
-                |> withKey
-
-            JSX.jsx
-                $"""
-            import Typography from '@mui/material/Typography';
-            import Box from '@mui/material/Box';
-
-            <Box sx={flexOverflowSx}>
-                <Typography sx={summaryLabelSx}>{Terms.``Nutrition Enteral Feeding`` |> getTerm "Enteral feeding"}</Typography>
-                {adminSummaries |> unbox<seq<ReactElement>> |> React.Fragment}
-            </Box>
-            """
-
-        let children =
-            JSX.jsx
-                $"""
-            import Stack from '@mui/material/Stack';
-            <Stack direction="column" spacing={{2}}>
-                {slots |> unbox<seq<ReactElement>> |> React.Fragment}
-                {feedingAddButton}
-            </Stack>
-            """
-
-        let disclosure =
-            Components.Disclosure.View
-                {|
-                    isOpen = expanded
-                    onToggle = fun () -> setExpanded (not expanded)
-                    summary = summary
-                    children = children
-                    summaryPlacement = Components.Disclosure.SummaryPlacement.Stacks
-                    isMobile = isMobile
-                    detailsPaddingTop = if isMobile then None else Some 4
-                    ariaControls = None
-                    summaryId = None
-                |}
-
         JSX.jsx
             $"""
         import React from 'react';
+        import Stack from '@mui/material/Stack';
         import Typography from '@mui/material/Typography';
 
-        <React.Fragment>
+        <Stack direction="column" spacing={3}>
             <Typography variant="h6">{Terms.``Nutrition Enteral Section`` |> getTerm "Enteral"}</Typography>
-            {disclosure}
-        </React.Fragment>
+            {slots |> unbox<seq<ReactElement>> |> React.Fragment}
+            <Stack direction="row" spacing={1}>
+                {feedingAddButton}
+            </Stack>
+        </Stack>
         """

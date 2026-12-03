@@ -61,6 +61,8 @@ module SimpleSelect =
                 // the value the list opens on while none is selected, if it is one of the values; the
                 // box shows the placeholder then, or stays empty without a placeholder
                 placeholderValue: string option
+                // drawn with a border around the box, like a text field, instead of a line under it
+                outlined: bool
             |})
         =
 
@@ -281,7 +283,8 @@ module SimpleSelect =
                 {| ``& .MuiSelect-icon`` = {| visibility = iconVisibility |} |}
                 |> box
                 |> Mui.Styles.markSx props.severity
-            | false, false ->
+            // an outlined field already draws its box, so it keeps the plain look
+            | false, false when not props.outlined ->
                 {|
                     ``& .MuiSelect-icon`` = {| visibility = iconVisibility |}
                     backgroundColor = "action.hover"
@@ -289,7 +292,7 @@ module SimpleSelect =
                     padding = "2px 8px"
                 |}
                 |> box
-            | false, true -> {| ``& .MuiSelect-icon`` = {| visibility = iconVisibility |} |} |> box
+            | false, _ -> {| ``& .MuiSelect-icon`` = {| visibility = iconVisibility |} |} |> box
 
         // during a recalculation the value selected before it stays selected while it is among
         // the values
@@ -406,7 +409,7 @@ module SimpleSelect =
         import Tooltip from '@mui/material/Tooltip';
 
         <Tooltip title={selectedLabel} open={showTip} onOpen={handleTipOpen} onClose={handleTipClose}>
-        <FormControl variant="standard" sx={formControlSx}>
+        <FormControl variant={if props.outlined then "outlined" else "standard"} sx={formControlSx}>
             <InputLabel id={props.label + "-label"} shrink={labelShrink}>{props.label}</InputLabel>
             <Select
             labelId={props.label + "-label"}

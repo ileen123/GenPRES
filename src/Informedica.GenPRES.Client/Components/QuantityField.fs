@@ -512,6 +512,7 @@ module QuantityField =
                     busy = props.busy
                     placeholder = Some props.texts.pickValue
                     placeholderValue = None
+                    outlined = false
                 |}
 
         // the step buttons are disabled while the field is disabled, such as while a request runs

@@ -34,6 +34,9 @@ module Disclosure =
             detailsPaddingTop: int option
             ariaControls: string option
             summaryId: string option
+            // When true the summary is only blue while the section is open; closed, it is white, so the
+            // blue marks the section the user works in.
+            highlightOnlyWhenOpen: bool
         |}
 
 
@@ -84,11 +87,24 @@ module Disclosure =
             [| box stacks |]
         )
 
+        let isPlain = props.highlightOnlyWhenOpen && not props.isOpen
+
         let sx =
             {|
-                bgcolor = Mui.Styles.headerBgColor
-                paddingTop = (if props.isMobile then 0 else 1)
-                paddingBottom = (if props.isMobile then 0 else 1)
+                bgcolor =
+                    (if isPlain then
+                         "background.paper"
+                     else
+                         Mui.Styles.headerBgColor)
+                // the summary of a card gets more room, so it reads as the title of the card
+                paddingTop =
+                    (if props.isMobile then 0.0
+                     elif props.highlightOnlyWhenOpen then 1.5
+                     else 1.0)
+                paddingBottom =
+                    (if props.isMobile then 0.0
+                     elif props.highlightOnlyWhenOpen then 1.5
+                     else 1.0)
                 minHeight = 0
                 ``&.Mui-expanded`` = {| minHeight = 0 |}
                 ``& .MuiAccordionSummary-content`` =

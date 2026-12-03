@@ -27,8 +27,8 @@ module Nutrition =
 
     let private dividerSx =
         {|
-            marginTop = 2
-            marginBottom = 2
+            marginTop = 1
+            marginBottom = 1
         |}
 
 
@@ -57,6 +57,30 @@ module Nutrition =
         // page: only the slot being prescribed waits, and the other slots can still be composed.
         let busy = (AppEnv.asEnv<AppEnv.IBusy> props.appEnv).Page Global.Pages.Nutrition
 
+        // One card on the page is open at a time. A card that is added opens, and so closes the others.
+        let openId, setOpenId = React.useState (None: string option)
+        let knownIds = React.useRef (nutrition.Slots |> List.map _.Id |> Set.ofList)
+        let slotIds = nutrition.Slots |> List.map _.Id
+
+        React.useEffect (
+            (fun () ->
+                let ids = slotIds |> Set.ofList
+                let added = slotIds |> List.filter (fun id -> knownIds.current |> Set.contains id |> not)
+                knownIds.current <- ids
+
+                match added |> List.tryLast with
+                | Some id -> setOpenId (Some id)
+                | None -> ()
+            ),
+            [| box (slotIds |> String.concat ",") |]
+        )
+
+        let openCard: OpenCard =
+            {
+                OpenId = openId
+                SetOpen = setOpenId
+            }
+
         let content =
             match orderPlan with
             | OrderPlanView.Settled(plan, _)
@@ -71,6 +95,7 @@ module Nutrition =
                         busy = busy
                     |}
 
+                let lines = LinesNutrition.Section {| localizationTerms = localizationTerms |}
                 let enteral = EnteralNutrition.Section sectionProps
                 let parenteral = ParenteralNutrition.Section sectionProps
 
@@ -79,7 +104,9 @@ module Nutrition =
                 import Stack from '@mui/material/Stack';
                 import Divider from '@mui/material/Divider';
 
-                <Stack direction="column" spacing={1}>
+                <Stack direction="column" spacing={4}>
+                    {lines}
+                    <Divider sx={dividerSx} />
                     {enteral}
                     <Divider sx={dividerSx} />
                     {parenteral}
@@ -93,6 +120,6 @@ module Nutrition =
 
         <Box>
             {patientNotice}
-            {content}
+            {content |> provideOpenCard openCard}
         </Box>
         """

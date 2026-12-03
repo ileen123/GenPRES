@@ -507,6 +507,9 @@ module NutritionSlot =
 
     let alignCenterSx = {| alignItems = "center" |}
 
+    // pushes the remove button of a card summary to the right edge
+    let autoMarginSx = {| marginLeft = "auto" |}
+
 
     // the summary wraps onto more lines rather than clip a value at the header's edge
     let flexOverflowSx =
@@ -528,6 +531,137 @@ module NutritionSlot =
             textOverflow = "ellipsis"
             whiteSpace = "nowrap"
         |}
+
+
+    /// Which card on the nutrition page is open. One card is open at a time, so the page stays short;
+    /// the totals at the bottom give the overview.
+    type OpenCard =
+        {
+            OpenId: string option
+            SetOpen: string option -> unit
+        }
+
+
+    let openCard =
+        React.createContext (
+            defaultValue =
+                {
+                    OpenId = None
+                    SetOpen = ignore
+                }
+        )
+
+
+    let provideOpenCard (value: OpenCard) (el: JSX.Element) : JSX.Element =
+        openCard.Provider(value, React.Fragment [ unbox el ]) |> unbox
+
+
+    /// Whether the card with this id is open, and the toggle that opens it and so closes the others.
+    let useCardOpen (id: string) =
+        let oc = React.useContext openCard
+        let isOpen = oc.OpenId = Some id
+        isOpen, (fun () -> oc.SetOpen(if isOpen then None else Some id))
+
+
+    /// Draws a slot as a card of its own: a rounded box with a border, so it is clear where one slot
+    /// ends and the next begins. Clip, not hidden, so the summary still sticks to the top while the
+    /// card scrolls.
+    let slotCard (content: JSX.Element) =
+        let cardSx =
+            {|
+                borderRadius = 2
+                overflow = "clip"
+            |}
+
+        JSX.jsx
+            $"""
+        import Paper from '@mui/material/Paper';
+        <Paper variant="outlined" sx={cardSx}>{content}</Paper>
+        """
+
+
+    /// The content of an open slot card, with room around it, and its footer last.
+    let slotBody (content: JSX.Element) (footer: JSX.Element) =
+        let bodySx = {| paddingX = 1 |}
+
+        JSX.jsx
+            $"""
+        import Box from '@mui/material/Box';
+        <Box sx={bodySx}>
+            {content}
+            {footer}
+        </Box>
+        """
+
+
+    /// The footer of a slot card: the bar with reset and prescribe on a grey band across the full width
+    /// of the card, which marks the end of the slot.
+    let slotFooter (bar: JSX.Element) =
+        let footerSx =
+            {|
+                bgcolor = "grey.50"
+                borderTop = 1
+                // borderTopColor, not borderColor: the fields of an anonymous record are written in
+                // alphabetical order, so borderTop would reset a borderColor written before it
+                borderTopColor = "divider"
+                marginTop = 4
+                marginX = -3
+                marginBottom = -2
+                paddingX = 3
+                paddingY = 2
+            |}
+
+        JSX.jsx
+            $"""
+        import Box from '@mui/material/Box';
+        <Box sx={footerSx}>{bar}</Box>
+        """
+
+
+    /// The title of a block within a slot, such as the components or the administration.
+    let blockTitle (label: string) =
+        let titleSx = {| fontWeight = 600 |}
+
+        JSX.jsx
+            $"""
+        import Typography from '@mui/material/Typography';
+        <Typography variant="subtitle1" sx={titleSx}>{label}</Typography>
+        """
+
+
+    /// The composition and the dose type side by side in two equal fields, stacked when the card is
+    /// narrow. The dose type is there from the start: a greyed hint says what to choose first until
+    /// there is a dose type to choose. Needs a parent with columnsContainerSx.
+    let compositionRow (genericFilter: JSX.Element) (doseTypeFilter: JSX.Element) (doseTypeHint: JSX.Element) =
+        let rowSx =
+            createObj
+                [
+                    "display" ==> "grid"
+                    "gridTemplateColumns" ==> "minmax(0, 1fr)"
+                    "gap" ==> 3
+                    "alignItems" ==> "start"
+                    columnsQuery ==> {| gridTemplateColumns = "minmax(0, 1fr) minmax(0, 1fr)" |}
+                    "& .MuiFormControl-root, & .MuiAutocomplete-root" ==> {| width = "100%" |}
+                ]
+
+        let doseTypeField =
+            if isNull doseTypeFilter then
+                doseTypeHint
+            else
+                doseTypeFilter
+
+        JSX.jsx
+            $"""
+        import Box from '@mui/material/Box';
+        <Box sx={rowSx}>
+            <Box>
+                {genericFilter}
+            </Box>
+            <Box>
+                {doseTypeField}
+            </Box>
+        </Box>
+        """
 
 
     // Shows an order as pills: the frequency, the dose quantity and the adjusted dose per time, each
@@ -575,6 +709,9 @@ module NutritionSlot =
             IndicationFilter: JSX.Element
             /// The dose type filter, when there is more than one dose type.
             DoseTypeFilter: JSX.Element
+            /// A greyed field in place of the dose type filter while there is none, saying what to choose
+            /// first.
+            DoseTypeHint: JSX.Element
             /// The frequency field, for an order given in doses.
             FrequencyControl: JSX.Element
             /// The field of the quantity given per dose.
@@ -825,7 +962,6 @@ module NutritionSlot =
         // The filters of a locked order show the selection and take no input. A selection is sent at
         // once, so the filters also wait during a request and while a field counts its step clicks,
         // because a request under way drops the command that follows it.
-        let filterSelect = ViewHelpers.filterSelectWhen (not held)
         let responsiveFilter = ViewHelpers.responsiveFilterWhen (not held) isMobile
 
         let displayOrder = shownOrder
@@ -885,7 +1021,8 @@ module NutritionSlot =
                             clearable = false
                             isLoading = false
                             enabled = not compositionWaits
-                            shape = Components.PickField.Shape.Scroll
+                            // drawn with a border, like the other fields of the slot
+                            shape = Components.PickField.Shape.OutlinedScroll
                         |}
 
                 // A row for a component of the order: the label cell, the quantity field and the range.
@@ -1159,14 +1296,21 @@ module NutritionSlot =
 
         let onClickReset = fun () -> ResetOrderScenario |> dispatch
 
-        let heading label =
-            Components.SectionHeading.View
+        // A column heading above the component rows: a plain label, left aligned with its column.
+        let heading (label: string) =
+            let headingSx =
                 {|
-                    label = label
-                    action = None
+                    fontWeight = 600
+                    color = "text.secondary"
                 |}
 
-        let administrationDivider = Terms.``Prescribe Administration`` |> getTerm "Administration" |> heading
+            JSX.jsx
+                $"""
+            import Typography from '@mui/material/Typography';
+            <Typography variant="body2" sx={headingSx}>{label}</Typography>
+            """
+
+        let administrationDivider = Terms.``Prescribe Administration`` |> getTerm "Administration" |> blockTitle
 
         let componentHeading = Terms.``Nutrition Component`` |> getTerm "Component" |> heading
         let quantityHeading = Terms.``Nutrition Quantity`` |> getTerm "Quantity" |> heading
@@ -1303,9 +1447,55 @@ module NutritionSlot =
                 let items = ctx.Filter.DoseTypes
                 let lbl = Terms.``Dose Type`` |> getTerm "Dose type"
 
-                items
-                |> Array.map (fun s -> s |> DoseTypeText.doseTypeToString, s |> DoseTypeText.doseTypeToDescription)
-                |> filterSelect lbl sel doseTypeChange
+                // drawn with a border, like the composition field beside it on a large screen
+                Components.PickField.View
+                    {|
+                        label = lbl
+                        options =
+                            items
+                            |> Array.map (fun s ->
+                                s |> DoseTypeText.doseTypeToString, s |> DoseTypeText.doseTypeToDescription
+                            )
+                        selected = sel
+                        onChange = doseTypeChange
+                        clearable = true
+                        isLoading = false
+                        enabled = not held
+                        shape =
+                            if isMobile then
+                                Components.PickField.Shape.Scroll
+                            else
+                                Components.PickField.Shape.OutlinedScroll
+                    |}
+
+        // While the dose type cannot be chosen yet, a greyed field in its place says what comes first,
+        // so the field does not appear out of nowhere. With a single dose type, the field shows it.
+        // It sends nothing.
+        let doseTypeHint =
+            let hint (value: string) (helper: string) =
+                let fieldSx = {| width = "100%" |}
+
+                JSX.jsx
+                    $"""
+                import TextField from '@mui/material/TextField';
+                <TextField
+                    label={Terms.``Dose Type`` |> getTerm "Dose type"}
+                    value={value}
+                    helperText={helper}
+                    disabled={true}
+                    variant={if isMobile then "standard" else "outlined"}
+                    sx={fieldSx}
+                />
+                """
+
+            if ctx.Filter.Generic.IsNone then
+                hint "" "Kies eerst een samenstelling"
+            elif ctx.Filter.Indication.IsNone then
+                hint "" "Kies eerst een indicatie"
+            else
+                match ctx.Filter.DoseType with
+                | Some dt -> hint (dt |> DoseTypeText.doseTypeToDescription) ""
+                | None -> null
 
         {
             Label = label
@@ -1314,6 +1504,7 @@ module NutritionSlot =
             GenericFilter = genericFilter
             IndicationFilter = indicationFilter
             DoseTypeFilter = doseTypeFilter
+            DoseTypeHint = doseTypeHint
             FrequencyControl = frequencyControl
             DoseQuantityControl = doseQtyControl
             DosePerTimeAdjustDisplay = dosePerTimeAdjDisplay

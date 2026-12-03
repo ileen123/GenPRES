@@ -325,6 +325,7 @@ module Patient =
                     busy = false
                     placeholder = placeholder |> Option.bind snd
                     placeholderValue = placeholder |> Option.map fst
+                    outlined = false
                 |}
 
         // Renal function has no unknown option, so the clear button is the only way back to no
@@ -736,4 +737,5 @@ module Patient =
                 detailsPaddingTop = None
                 ariaControls = Some "patient"
                 summaryId = Some "patient-details"
+                highlightOnlyWhenOpen = false
             |}

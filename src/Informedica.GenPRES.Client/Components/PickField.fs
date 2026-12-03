@@ -25,6 +25,8 @@ module PickField =
         | Scroll
         /// A box the user types in, narrowing the options as they type.
         | Type
+        /// A list the user opens and scrolls, drawn with a border like the typed box.
+        | OutlinedScroll
 
 
     /// The label, the options as key and label pairs, the selected key, the change handler, whether
@@ -86,7 +88,8 @@ module PickField =
             | Some _ -> trace "pick" [ "dropped" ]
 
         match props.shape with
-        | Shape.Scroll ->
+        | Shape.Scroll
+        | Shape.OutlinedScroll ->
             SimpleSelect.View
                 {|
                     label = props.label
@@ -106,6 +109,7 @@ module PickField =
                     busy = false
                     placeholder = None
                     placeholderValue = None
+                    outlined = (props.shape = Shape.OutlinedScroll)
                 |}
         | Shape.Type ->
             Autocomplete.View
