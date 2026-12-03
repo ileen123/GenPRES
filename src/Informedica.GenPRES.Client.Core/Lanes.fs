@@ -33,6 +33,9 @@ module Lanes =
             Session: SessionState
             /// The signing phase of the open Session; Idle whenever no Session is open.
             Signing: SigningState
+            /// DEMO (nutrition layout proposal): per prescribed nutrition slot, the ids of the plan contexts its
+            /// prescribe added. The server gives an added context a new id, so the slot id is not in the plan.
+            PrescribedSlots: (string * string[]) list
         }
 
 
@@ -126,6 +129,7 @@ module Lanes =
             OrderPlan = OrderPlanState.noPatientData
             Session = SessionState.anonymous
             Signing = SigningState.idle
+            PrescribedSlots = []
         }
 
 
@@ -206,7 +210,34 @@ module Lanes =
             [ LanesStep.Patient(m, next, effects) ]
         | LanesMsg.Plan m ->
             let next, effects = OrderPlanState.transition m lanes.OrderPlan
-            { lanes with OrderPlan = next }, effects |> List.map LanesEffect.Plan, [ LanesStep.Plan(m, next, effects) ]
+
+            // DEMO (nutrition layout proposal): remember which plan contexts the prescribe of a slot added
+            let ids state =
+                state
+                |> OrderPlanState.plan
+                |> Option.map (fun plan -> plan.OrderContexts |> Array.map _.Id |> Set.ofArray)
+                |> Option.defaultValue Set.empty
+
+            let added = Set.difference (ids next) (ids lanes.OrderPlan) |> Set.toArray
+
+            let prescribed =
+                effects
+                |> List.choose (
+                    function
+                    | OrderPlanEffect.OrderAdded(Some slotId) -> Some(slotId, added)
+                    | _ -> None
+                )
+
+            let kept =
+                lanes.PrescribedSlots
+                |> List.filter (fun (id, _) -> prescribed |> List.exists (fst >> (=) id) |> not)
+
+            { lanes with
+                OrderPlan = next
+                PrescribedSlots = kept @ prescribed
+            },
+            effects |> List.map LanesEffect.Plan,
+            [ LanesStep.Plan(m, next, effects) ]
         | LanesMsg.Workbench m ->
             let next, effects = OrderContextState.transition m lanes.OrderContext
 
@@ -295,10 +326,11 @@ module Lanes =
         | LanesEffect.Patient(PatientEffect.GivePlan pat) ->
             [ LanesMsg.Plan(OrderPlanMsg.PatientDataChanged(Some pat, newId ())) ]
         | LanesEffect.Plan OrderPlanEffect.PatientDataNotFollowed -> [ LanesMsg.Patient PatientMsg.PlanNotFollowed ]
-        // An order added to the plan empties the context it came from: the workbench or its slot.
+        // An order added to the plan empties the workbench it came from. DEMO (nutrition layout proposal): a
+        // nutrition slot keeps its order, so the nutrition page still shows what was prescribed; the totals
+        // count a slot that is in the plan only once (see Client.totalsQuery).
         | LanesEffect.Plan(OrderPlanEffect.OrderAdded None) -> [ LanesMsg.Workbench(OrderContextMsg.Reset(newId ())) ]
-        | LanesEffect.Plan(OrderPlanEffect.OrderAdded(Some slotId)) ->
-            [ LanesMsg.Slot(slotId, OrderContextMsg.Reset(newId ())) ]
+        | LanesEffect.Plan(OrderPlanEffect.OrderAdded(Some _)) -> []
         | LanesEffect.Signing(SigningEffect.TellRefused(SigningRefusal.Blocked head)) ->
             [ LanesMsg.Session(SessionMsg.SignatureBlocked head) ]
         // The session patient data goes to the patient machine as whole patient data, as any patient data

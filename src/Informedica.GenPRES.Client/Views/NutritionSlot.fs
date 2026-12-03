@@ -508,7 +508,13 @@ module NutritionSlot =
     let alignCenterSx = {| alignItems = "center" |}
 
     // pushes the remove button of a card summary to the right edge
-    let autoMarginSx = {| marginLeft = "auto" |}
+    let autoMarginSx =
+        {|
+            marginLeft = "auto"
+            display = "flex"
+            alignItems = "center"
+            gap = 1
+        |}
 
 
     // the summary wraps onto more lines rather than clip a value at the header's edge
@@ -618,6 +624,44 @@ module NutritionSlot =
         """
 
 
+    /// DEMO (nutrition layout proposal): the mark in the header of a slot whose order is in the plan.
+    let prescribedChip =
+        let chipSx = {| fontWeight = 600 |}
+
+        JSX.jsx
+            $"""
+        import Chip from '@mui/material/Chip';
+        import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+        <Chip label="Voorgeschreven" color="success" size="small" variant="outlined" icon={{<CheckCircleIcon />}} sx={chipSx} />
+        """
+
+
+    /// DEMO (nutrition layout proposal): the content of a slot whose order is in the plan. It stays on the page,
+    /// so the totals still show it, but it takes no input: a change is made in the order plan.
+    let prescribedBody (content: JSX.Element) =
+        let notice =
+            Components.Notice.View
+                {|
+                    kind = Components.Notice.Kind.Info
+                    title = None
+                    message = "Al voorgeschreven. Wijzigen of stoppen doe je in het Order Plan."
+                    action = None
+                    onClose = None
+                |}
+
+        let lockedSx = {| opacity = 0.6 |}
+
+        JSX.jsx
+            $"""
+        import Stack from '@mui/material/Stack';
+        import Box from '@mui/material/Box';
+        <Stack direction="column" spacing={3}>
+            {notice}
+            <Box sx={lockedSx} inert={true}>{content}</Box>
+        </Stack>
+        """
+
+
     /// The title of a block within a slot, such as the components or the administration.
     let blockTitle (label: string) =
         let titleSx = {| fontWeight = 600 |}
@@ -718,6 +762,9 @@ module NutritionSlot =
             DoseQuantityControl: JSX.Element
             /// The adjusted dose per time, read-only.
             DosePerTimeAdjustDisplay: JSX.Element
+            /// DEMO (nutrition layout proposal): the quantity given per dose, read-only, for an order whose
+            /// dose another control sets, such as the intake slider of a TPN.
+            DoseQuantityDisplay: JSX.Element
             /// The rate and the time side by side, for a timed or continuous order.
             RateControl: JSX.Element
             /// The rate field alone, at the least width of the fields, for a timed or continuous
@@ -1162,6 +1209,13 @@ module NutritionSlot =
                     vals
             | None -> null
 
+        let doseQtyDisplay =
+            match displayOrder with
+            | Some ord ->
+                ord.Orderable.Dose.Quantity
+                |> ViewHelpers.ovarDisplay display "toedien hoeveelheid" (fixPrecision 3) selectMinWidth
+            | None -> null
+
         let dosePerTimeAdjDisplay =
             match displayOrder with
             | Some ord ->
@@ -1508,6 +1562,7 @@ module NutritionSlot =
             FrequencyControl = frequencyControl
             DoseQuantityControl = doseQtyControl
             DosePerTimeAdjustDisplay = dosePerTimeAdjDisplay
+            DoseQuantityDisplay = doseQtyDisplay
             RateControl = rateControl
             RateField = rateField props.fieldMinWidth
             TimeDisplay = timeDisplay props.fieldMinWidth

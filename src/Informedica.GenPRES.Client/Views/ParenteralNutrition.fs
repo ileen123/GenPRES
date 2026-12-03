@@ -45,8 +45,8 @@ module ParenteralNutrition =
                 planRestore: unit -> unit
                 localizationTerms: Deferred<string[][]>
                 onRemove: (unit -> unit) option
-                // Adds the order to the plan; None while the slot cannot be prescribed.
-                onPrescribe: (unit -> unit) option
+                // DEMO (nutrition layout proposal): the order of the slot is in the plan already.
+                prescribed: bool
                 busy: bool
             |})
         =
@@ -73,6 +73,13 @@ module ParenteralNutrition =
         let genericFilter = slot.GenericFilter
         let doseTypeFilter = slot.DoseTypeFilter
 
+        // DEMO (nutrition layout proposal): the intake slider sets the dose of a TPN, so its dose is only shown.
+        let doseQuantity =
+            if props.nutritionContext |> isOneOf [ NutritionCategory.TPN ] then
+                slot.DoseQuantityDisplay
+            else
+                slot.DoseQuantityControl
+
         // The dose, the rate and the time in the columns of the component rows, stacked as those are.
         // The time has no buttons, so it drops the room for them.
         let administrationRow =
@@ -82,7 +89,7 @@ module ParenteralNutrition =
             <Box sx={Components.QuantityField.dropUnusedSlotsSx}>
                 <Box sx={cmpRowEndSx}>
                     <Box>
-                        {slot.DoseQuantityControl}
+                        {doseQuantity}
                     </Box>
                     <Box sx={cmpMiddleSx}>
                         {slot.RateField}
@@ -132,8 +139,9 @@ module ParenteralNutrition =
             </Box>
             """
 
-        // every slot ends in one bar: reset on the left, prescribe on the right
-        let actionBar = prescribeBar getTerm slot.ResetAction props.onPrescribe
+        // DEMO (nutrition layout proposal): the slot ends in the reset bar; one button below the page prescribes
+        // every slot that is ready
+        let actionBar = slot.ResetBar
 
         // The components with their total volume, as one block.
         let preparationSection =
@@ -191,7 +199,11 @@ module ParenteralNutrition =
             """
 
         // the bar with reset and prescribe ends the card, once there is an order
-        let footer = if hasOrder then slotFooter actionBar else null
+        let footer =
+            if hasOrder && not props.prescribed then
+                slotFooter actionBar
+            else
+                null
 
         let expanded, toggle = useCardOpen props.cardId
 
@@ -222,12 +234,13 @@ module ParenteralNutrition =
                 <Typography sx={summaryLabelSx}>{slot.Label}</Typography>
                 {adminSummary}
                 <Box sx={autoMarginSx}>
+                    {if props.prescribed then prescribedChip else null}
                     {removeButton}
                 </Box>
             </Box>
             """
 
-        let children = slotBody blocks footer
+        let children = slotBody (if props.prescribed then prescribedBody blocks else blocks) footer
 
         Components.Disclosure.View
             {|
@@ -295,7 +308,7 @@ module ParenteralNutrition =
                     planRestore = fun () -> props.nutrition.SlotRestore slot.Id
                     localizationTerms = props.localizationTerms
                     onRemove = Some(fun () -> props.nutrition.RemoveSlot slot.Id)
-                    onPrescribe = slot |> prescribeOf props.nutrition props.planChanging held
+                    prescribed = slot.Prescribed
                     busy = props.busy || slot.Prescribing
                 |}
 

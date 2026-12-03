@@ -365,6 +365,28 @@ module GenPres =
                             getTerm = getTerm
                         |}
                 )
+                // DEMO (nutrition layout proposal): one prescribe button for the page, above the totals
+                |> fun totals ->
+                    match orderPlan with
+                    | OrderPlanView.NoPatientData -> totals
+                    | _ ->
+                        let bar =
+                            Views.Nutrition.PrescribeAll
+                                {|
+                                    nutrition = nutrition
+                                    planChanging = orderPlan.IsChanging
+                                    goToPlan = fun () -> props.updatePage Global.Pages.OrderPlan
+                                |}
+
+                        JSX.jsx
+                            $"""
+                        import Box from '@mui/material/Box';
+                        <Box>
+                            {bar}
+                            {totals |> Option.defaultValue null}
+                        </Box>
+                        """
+                        |> Some
             | Global.Pages.OrderPlan ->
                 match orderPlan with
                 | OrderPlanView.Settled(tp, _)

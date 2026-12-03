@@ -278,8 +278,8 @@ module EnteralNutrition =
                 planRestore: unit -> unit
                 localizationTerms: Deferred<string[][]>
                 onRemove: (unit -> unit) option
-                // Adds the order to the plan; None while the slot cannot be prescribed.
-                onPrescribe: (unit -> unit) option
+                // DEMO (nutrition layout proposal): the order of the slot is in the plan already.
+                prescribed: bool
                 // The offers of the feeding that are switched on.
                 offers: JSX.Element[]
                 // The button with the menu of the offers that are switched off; None when every offer is on.
@@ -395,10 +395,11 @@ module EnteralNutrition =
             </Stack>
             """
 
-        // the bar with reset and prescribe ends the card, once there is an order
+        // DEMO (nutrition layout proposal): the reset bar ends the card, once there is an order; one button
+        // below the page prescribes every slot that is ready
         let footer =
-            if hasOrder then
-                prescribeBar getTerm slot.ResetAction props.onPrescribe |> slotFooter
+            if hasOrder && not props.prescribed then
+                slot.ResetBar |> slotFooter
             else
                 null
 
@@ -438,6 +439,7 @@ module EnteralNutrition =
                 <Typography sx={summaryLabelSx}>{props.nutritionContext.Filter.Generic |> Option.defaultValue slot.Label}</Typography>
                 {adminSummary}
                 <Box sx={autoMarginSx}>
+                    {if props.prescribed then prescribedChip else null}
                     {removeButton}
                 </Box>
             </Box>
@@ -448,7 +450,7 @@ module EnteralNutrition =
                 isOpen = expanded
                 onToggle = toggle
                 summary = summary
-                children = slotBody blocks footer
+                children = slotBody (if props.prescribed then prescribedBody blocks else blocks) footer
                 summaryPlacement = Components.Disclosure.SummaryPlacement.Stacks
                 isMobile = slot.IsMobile
                 detailsPaddingTop = if slot.IsMobile then None else Some 3
@@ -549,7 +551,7 @@ module EnteralNutrition =
                     planRestore = fun () -> props.nutrition.SlotRestore slot.Id
                     localizationTerms = props.localizationTerms
                     onRemove = Some(fun () -> props.nutrition.RemoveSlot slot.Id)
-                    onPrescribe = slot |> prescribeOf props.nutrition props.planChanging waiting
+                    prescribed = slot.Prescribed
                     offers = offers
                     addOffer = addOffer
                     busy = busy

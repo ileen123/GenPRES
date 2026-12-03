@@ -58,6 +58,8 @@ module Client =
             PrescribeOrderId: string option
             /// Whether the order of this slot is being added to the plan; the slot accepts no input meanwhile.
             Prescribing: bool
+            /// DEMO (nutrition layout proposal): whether the order of this slot is in the plan already.
+            Prescribed: bool
         }
 
 
@@ -136,6 +138,16 @@ module Client =
     let patient (state: ClientState) = state.Lanes.Patient |> PatientState.patient
 
 
+    /// DEMO (nutrition layout proposal): whether the plan still holds an order that the prescribe of the nutrition
+    /// slot with this id added. A prescribed slot keeps its order; removing the order from the plan frees it.
+    let slotInPlan (state: ClientState) (slotId: string) =
+        match
+            state.Lanes.PrescribedSlots |> List.tryFind (fst >> (=) slotId), OrderPlanState.plan state.Lanes.OrderPlan
+        with
+        | Some(_, ids), Some plan -> plan.OrderContexts |> Array.exists (fun ctx -> ids |> Array.contains ctx.Id)
+        | _ -> false
+
+
     /// Builds the combined totals query of the nutrition page: the patient data, the filtered orders of the
     /// plan, and each nutrition slot narrowed to a single order with its linked orders turned on. The query is
     /// also built without such a slot, because its answer has the volume that is left within the volume norm.
@@ -144,6 +156,7 @@ module Client =
     let totalsQuery (state: ClientState) =
         let slotOrders =
             state.Lanes.Slots
+            |> Seq.filter (fst >> slotInPlan state >> not)
             |> Seq.map snd
             |> Seq.collect (fun slot ->
                 match slot |> OrderContextState.workbenchContext with
@@ -244,6 +257,7 @@ module Client =
                 Offers = slot |> OrderContextState.linkedOffers
                 PrescribeOrderId = prescribes
                 Prescribing = adding = Some id
+                Prescribed = slotInPlan state id
             }
         )
 
@@ -258,6 +272,7 @@ module Client =
             match slot.Context with
             | OrderContextView.Settled ctx when
                 not slot.Prescribing
+                && not slot.Prescribed
                 && ctx.Category = OrderCategory.Nutrition NutritionCategory.TPN
                 ->
                 ctx.Scenarios |> Array.tryExactlyOne |> Option.map (fun sc -> slot.Id, sc.Order)

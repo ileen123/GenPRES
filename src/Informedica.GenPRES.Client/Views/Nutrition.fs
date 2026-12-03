@@ -32,6 +32,124 @@ module Nutrition =
         |}
 
 
+    let private barSx =
+        {|
+            display = "flex"
+            alignItems = "center"
+            justifyContent = "space-between"
+            gap = 2
+            paddingY = 1.5
+            borderBottom = 1
+            borderBottomColor = "divider"
+            marginBottom = 1
+        |}
+
+
+    /// DEMO (nutrition layout proposal): one prescribe button for the whole page, above the totals, so it is always
+    /// in view. It prescribes every slot that is ready and not prescribed yet, one after the other, because the
+    /// plan takes one change at a time, and then opens the order plan. A slot that is prescribed stays on the page.
+    [<JSX.Component>]
+    let PrescribeAll
+        (props:
+            {|
+                nutrition: AppEnv.INutrition
+                planChanging: bool
+                goToPlan: unit -> unit
+            |})
+        =
+        let slots = props.nutrition.Slots
+
+        let ready =
+            slots
+            |> List.filter (fun s -> s.PrescribeOrderId.IsSome && not s.Prescribed && not s.Prescribing)
+
+        let prescribedCount = slots |> List.filter _.Prescribed |> List.length
+
+        // the slots still to prescribe while the button runs; None while it does not
+        let queue, setQueue = React.useState (None: string list option)
+        // the slot sent last, and whether its plan change has started
+        let sent = React.useRef (None: string option)
+        let sawChanging = React.useRef false
+
+        React.useEffect (fun () ->
+            match queue with
+            | None -> ()
+            | Some q ->
+                let slotOf id = slots |> List.tryFind (fun s -> s.Id = id)
+
+                let next () =
+                    match q with
+                    | [] ->
+                        setQueue None
+                        props.goToPlan ()
+                    | id :: rest ->
+                        match slotOf id with
+                        | Some s when s.PrescribeOrderId.IsSome && not s.Prescribed ->
+                            sent.current <- Some id
+                            sawChanging.current <- false
+                            props.nutrition.Prescribe(id, s.PrescribeOrderId.Value)
+                        | _ -> ()
+
+                        setQueue (Some rest)
+
+                match sent.current with
+                | Some id ->
+                    if props.planChanging then
+                        sawChanging.current <- true
+
+                    if slotOf id |> Option.exists _.Prescribed then
+                        sent.current <- None
+                        if not props.planChanging then
+                            next ()
+                    elif sawChanging.current && not props.planChanging then
+                        // the plan refused the order: stop, the page shows the error
+                        sent.current <- None
+                        setQueue None
+                | None ->
+                    if not props.planChanging then
+                        next ()
+        )
+
+        let running = queue.IsSome
+
+        let text =
+            match ready.Length, prescribedCount with
+            | 0, 0 -> "Nog niets klaar om voor te schrijven"
+            | 0, p -> $"Alles is voorgeschreven (%i{p})"
+            | 1, _ -> "1 onderdeel klaar om voor te schrijven"
+            | n, _ -> $"%i{n} onderdelen klaar om voor te schrijven"
+
+        let onClick () = ready |> List.map _.Id |> Some |> setQueue
+
+        let icon =
+            if running then
+                JSX.jsx
+                    $"""
+                import CircularProgress from '@mui/material/CircularProgress';
+                <CircularProgress size={{16}} color="inherit" />
+                """
+            else
+                JSX.jsx
+                    $"""
+                import AddIcon from '@mui/icons-material/Add';
+                <AddIcon />
+                """
+
+        JSX.jsx
+            $"""
+        import Box from '@mui/material/Box';
+        import Button from '@mui/material/Button';
+        import Typography from '@mui/material/Typography';
+
+        <Box sx={barSx}>
+            <Typography variant="body2" color="text.secondary">{text}</Typography>
+            <Button variant="contained" disabled={ready.IsEmpty || running || props.planChanging} onClick={fun _ -> onClick ()} startIcon={icon}>
+                Voorschrijven
+            </Button>
+        </Box>
+        """
+
+
     [<JSX.Component>]
     let View (props: {| appEnv: obj |}) =
         // The nutrition slots are not in the order plan until they are prescribed. The order plan exists
@@ -74,6 +192,11 @@ module Nutrition =
             ),
             [| box (slotIds |> String.concat ",") |]
         )
+
+        // the values the user cannot change show as chips on this page
+        let provideChips (el: JSX.Element) : JSX.Element =
+            Components.QuantityField.chipWhenFixed.Provider(true, React.Fragment [ unbox el ])
+            |> unbox
 
         let openCard: OpenCard =
             {
@@ -120,6 +243,6 @@ module Nutrition =
 
         <Box>
             {patientNotice}
-            {content |> provideOpenCard openCard}
+            {content |> provideOpenCard openCard |> provideChips}
         </Box>
         """

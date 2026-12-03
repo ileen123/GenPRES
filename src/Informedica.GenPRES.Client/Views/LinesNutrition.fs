@@ -33,7 +33,19 @@ module LinesNutrition =
                 "& .MuiFormControl-root" ==> {| width = "100%" |}
             ]
 
-    let private readOnlySx = {| bgcolor = "action.hover" |}
+    let private chipFieldSx =
+        {|
+            display = "flex"
+            flexDirection = "column"
+            gap = 0.5
+        |}
+
+    let private chipRowSx =
+        {|
+            display = "flex"
+            alignItems = "center"
+            minHeight = "56px"
+        |}
 
 
     /// One line with an example flush. The line kind can be picked, the rest is fixed.
@@ -91,7 +103,25 @@ module LinesNutrition =
             """
 
         let rateSlotProps = {| input = {| endAdornment = unit |} |}
-        let readOnlySlotProps = {| input = {| readOnly = true |} |}
+        // the dose follows from the rate, so it is shown as a result, like the read-only values of the other cards
+        let doseChip =
+            Components.ValueChip.View
+                {|
+                    value = "4,8 mL/kg/dag"
+                    severity = Severity.Normal
+                    label = None
+                |}
+
+        let doseField =
+            JSX.jsx
+                $"""
+            import Box from '@mui/material/Box';
+            import Typography from '@mui/material/Typography';
+            <Box sx={chipFieldSx}>
+                <Typography variant="caption" color="text.secondary">dosering</Typography>
+                <Box sx={chipRowSx}>{doseChip}</Box>
+            </Box>
+            """
 
         let administrationBlock =
             JSX.jsx
@@ -103,7 +133,7 @@ module LinesNutrition =
                 {blockTitle "Toediening"}
                 <Box sx={fieldsRowSx}>
                     <TextField label="infuussnelheid" defaultValue="1" slotProps={rateSlotProps} />
-                    <TextField label="dosering" value="4,8 mL/kg/dag" sx={readOnlySx} slotProps={readOnlySlotProps} />
+                    {doseField}
                 </Box>
             </Stack>
             """
@@ -128,7 +158,7 @@ module LinesNutrition =
                 icon = Some Mui.Icons.RefreshIcon
             |}
 
-        let footer = prescribeBar props.getTerm resetAction (Some ignore) |> slotFooter
+        let footer = Components.ActionBar.View {| actions = [| resetAction |] |} |> slotFooter
 
         let removeButton =
             Components.RemoveIconButton.View

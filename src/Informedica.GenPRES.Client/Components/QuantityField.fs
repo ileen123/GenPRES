@@ -329,8 +329,32 @@ module QuantityField =
         """
 
 
+    /// DEMO (nutrition layout proposal): when true, a field the user cannot change and that has no step buttons
+    /// shows its value as a chip under its label instead of as a grey field, so it reads as a result, not as
+    /// something to fill in. The nutrition page sets it; elsewhere the field looks as before.
+    let chipWhenFixed = React.createContext (defaultValue = false)
+
+
+    let private chipFieldSx =
+        {|
+            display = "flex"
+            flexDirection = "column"
+            gap = 0.5
+        |}
+
+
+    let private chipRowSx =
+        {|
+            display = "flex"
+            alignItems = "center"
+            minHeight = $"%i{slotHeight}px"
+        |}
+
+
     [<JSX.Component>]
     let View (props: Props) =
+        let asChip = React.useContext chipWhenFixed
+
         // Steps holds functions, so Mode has no equality; the mode is read by matching only.
         let steps =
             match props.mode with
@@ -647,23 +671,60 @@ module QuantityField =
         let fieldLabelSx = if hasOuter then labelSx else innerLabelSx
         let cellSx = valueSx hasButtons
 
-        // the severity mark stands outside the group, right of the last button
-        JSX.jsx
-            $"""
-        import Box from '@mui/material/Box';
-        import Typography from '@mui/material/Typography';
+        let shownText =
+            displaySelected
+            |> Option.bind (fun key -> displayValues |> Array.tryFind (fst >> (=) key))
+            |> Option.orElse (displayValues |> Array.tryHead)
+            |> Option.map snd
+            |> Option.defaultValue ""
 
-        <Box sx={sx} data-buttons={buttons}>
-            <Typography variant="caption" color="text.secondary" sx={fieldLabelSx} data-part="label" onClick={focusSelect}>{props.label}</Typography>
-            <Box sx={fieldRowSx} data-part="row">
-                {slot1}
-                {slot2}
-                <Box sx={cellSx}>
-                    {value}
+        // the severity mark stands outside the group, right of the last button
+        let fieldView =
+            JSX.jsx
+                $"""
+            import Box from '@mui/material/Box';
+            import Typography from '@mui/material/Typography';
+
+            <Box sx={sx} data-buttons={buttons}>
+                <Typography variant="caption" color="text.secondary" sx={fieldLabelSx} data-part="label" onClick={focusSelect}>{props.label}</Typography>
+                <Box sx={fieldRowSx} data-part="row">
+                    {slot1}
+                    {slot2}
+                    <Box sx={cellSx}>
+                        {value}
+                    </Box>
+                    {slot4}
+                    {slot5}
+                    <Box sx={markSx}>{mark}</Box>
                 </Box>
-                {slot4}
-                {slot5}
-                <Box sx={markSx}>{mark}</Box>
             </Box>
-        </Box>
-        """
+            """
+
+        // a request disables the field for a moment; the chip stays a chip then, so it does not flicker
+        let fixedValue =
+            not hasButtons
+            && props.reCalc.IsNone
+            && displayValues.Length = 1
+            && (props.readOnly || props.disabled)
+
+        if asChip && fixedValue && shownText <> "" then
+            let chip =
+                ValueChip.View
+                    {|
+                        value = shownText
+                        severity = props.severity
+                        label = None
+                    |}
+
+            JSX.jsx
+                $"""
+            import Box from '@mui/material/Box';
+            import Typography from '@mui/material/Typography';
+
+            <Box sx={chipFieldSx} data-buttons="chip">
+                <Typography variant="caption" color="text.secondary" data-part="label">{props.label}</Typography>
+                <Box sx={chipRowSx}>{chip}</Box>
+            </Box>
+            """
+        else
+            fieldView
