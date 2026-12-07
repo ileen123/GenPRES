@@ -143,6 +143,15 @@ module GenPres =
         let auth = AppEnv.asEnv<AppEnv.IAuthentication> props.appEnv
         let busy = AppEnv.asEnv<AppEnv.IBusy> props.appEnv
 
+        // DEMO (issue #2262): what each order adds to the totals of the nutrition page, for the list on a total
+        let breakdownTotals =
+            Views.TotalsBreakdown.useOrderTotals (
+                if props.page = Global.Pages.Nutrition then
+                    (AppEnv.asEnv<AppEnv.INutrition> props.appEnv).TotalsQuery
+                else
+                    None
+            )
+
         let updatePageRef = React.useRef props.updatePage
         updatePageRef.current <- props.updatePage
 
@@ -323,6 +332,7 @@ module GenPres =
                             remainingVolume = None
                             correctVolume = None
                             getTerm = getTerm
+                            breakdown = fun _ -> [||]
                         |}
                 )
             // The nutrition page shows the combined totals of the plan and the slots, so the combined intake
@@ -365,6 +375,7 @@ module GenPres =
                             remainingVolume = nutrition.RemainingVolume
                             correctVolume = correctVolume
                             getTerm = getTerm
+                            breakdown = Views.TotalsBreakdown.partsOf breakdownTotals
                         |}
                 )
                 // DEMO (nutrition layout proposal): one prescribe button for the page, above the totals
@@ -402,6 +413,7 @@ module GenPres =
                             remainingVolume = None
                             correctVolume = None
                             getTerm = getTerm
+                            breakdown = fun _ -> [||]
                         |}
                     |> Some
                 | OrderPlanView.NoPatientData -> None

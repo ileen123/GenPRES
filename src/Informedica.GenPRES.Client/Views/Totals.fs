@@ -508,8 +508,43 @@ module Totals =
         |}
 
 
-    // the name of a total, after its icon (issue #2262); a total without an icon keeps the room of one
-    let private nameLabel name =
+    let private partsTitleSx = {| fontWeight = "bold" |}
+
+
+    let private partRowSx =
+        {|
+            display = "flex"
+            justifyContent = "space-between"
+            gap = 2
+        |}
+
+
+    // DEMO (issue #2262): the list of what each order adds to a total, shown when the pointer rests on its name
+    let private partsList name (parts: (string * string)[]) =
+        let rows =
+            parts
+            |> Array.map (fun (order, value) ->
+                JSX.jsx
+                    $"""
+                import Box from '@mui/material/Box';
+                <Box key={order} sx={partRowSx}><span>{order}</span><span>{value}</span></Box>
+                """
+            )
+
+        JSX.jsx
+            $"""
+        import React from 'react';
+        import Box from '@mui/material/Box';
+        <Box>
+            <Box sx={partsTitleSx}>{name}</Box>
+            {rows |> unbox<seq<ReactElement>> |> React.Fragment}
+        </Box>
+        """
+
+
+    // the name of a total, after its icon (issue #2262); a total without an icon keeps the room of one. A total with
+    // parts shows them when the pointer rests on it.
+    let private nameLabel name (parts: (string * string)[]) =
         let icon =
             match Components.TotalIcon.ofName name with
             | Some icon -> icon
@@ -522,14 +557,26 @@ module Totals =
 
         let text = [| Normal name |] |> typoGraphy None
 
-        JSX.jsx
-            $"""
-        import Box from '@mui/material/Box';
-        <Box sx={nameLabelSx}>
-            {icon}
-            {text}
-        </Box>
-        """
+        let label =
+            JSX.jsx
+                $"""
+            import Box from '@mui/material/Box';
+            <Box sx={nameLabelSx}>
+                {icon}
+                {text}
+            </Box>
+            """
+
+        if parts.Length = 0 then
+            label
+        else
+            let title = partsList name parts
+
+            JSX.jsx
+                $"""
+            import Tooltip from '@mui/material/Tooltip';
+            <Tooltip title={title} placement="right" arrow={true}>{label}</Tooltip>
+            """
 
 
     [<JSX.Component>]
@@ -553,6 +600,8 @@ module Totals =
                         onClick: unit -> unit
                     |} option
                 getTerm: string -> Terms -> string
+                // DEMO (issue #2262): for the substance name of a total, the name and value of each order that adds to it
+                breakdown: string -> (string * string)[]
             |})
         =
         // the name of the row whose norm the editor shows
@@ -630,7 +679,7 @@ module Totals =
                     key = if isChanged then $"%s{name}-%i{flash.revision}" else name
                     cells =
                         [|
-                            nameLabel name |> cell noFlashSx
+                            nameLabel name (props.breakdown name) |> cell noFlashSx
                             items[0 .. (items.Length - 2)]
                             |> typoGraphy color
                             |> cell (if isChanged then flashSx else box noFlashSx)
