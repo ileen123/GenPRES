@@ -27,6 +27,7 @@
     <Compile Include="./Components/PatientNotice.fs" />
     <Compile Include="./Components/SectionHeading.fs" />
     <Compile Include="./Components/ValueChip.fs" />
+    <Compile Include="./Components/TotalIcon.fs" />
     <Compile Include="./Components/TotalStateIcon.fs" />
     <Compile Include="./Components/AdministrationSummary.fs" />
     <Compile Include="./Components/AddButton.fs" />
@@ -63,6 +64,7 @@
     <Compile Include="./Views/Totals.fs" />
     <Compile Include="./Views/Prescribe.fs" />
     <Compile Include="./Views/NutritionSlot.fs" />
+    <Compile Include="./Views/SlotTotals.fs" />
     <Compile Include="./Views/EnteralNutrition.fs" />
     <Compile Include="./Views/ParenteralPrint.fs" />
     <Compile Include="./Views/ParenteralNutrition.fs" />
@@ -74,6 +76,7 @@
     <Compile Include="./Views/Parenteralia.fs" />
     <Compile Include="./Views/Interactions.fs" />
     <Compile Include="./Views/Settings.fs" />
+    <Compile Include="./Views/Birthday.fs" />
     <Compile Include="./Pages/GenPres.fs" />
     <Compile Include="Tracing.fs" />
     <Compile Include="App.fs" />

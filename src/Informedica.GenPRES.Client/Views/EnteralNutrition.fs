@@ -280,6 +280,8 @@ module EnteralNutrition =
                 onRemove: (unit -> unit) option
                 // DEMO (nutrition layout proposal): the order of the slot is in the plan already.
                 prescribed: bool
+                // DEMO (issue #2262): the orders counted in the totals in the header
+                totalsContexts: OrderContext[]
                 // The offers of the feeding that are switched on.
                 offers: JSX.Element[]
                 // The button with the menu of the offers that are switched off; None when every offer is on.
@@ -425,10 +427,13 @@ module EnteralNutrition =
         // The summary of the card shows the chosen feeding, or the category before one is chosen, its
         // administration, and the remove button at the right edge, as in the parenteral cards.
         let summary =
-            let adminSummary =
-                match props.nutritionContext.Scenarios with
-                | [| sc |] -> adminSummary sc.Order
-                | _ -> null
+            // DEMO (issue #2262): the header shows the totals with their icons instead of the frequency and dose
+            let totalsChips =
+                SlotTotals.View
+                    {|
+                        contexts = props.totalsContexts
+                        plan = props.plan
+                    |}
 
             JSX.jsx
                 $"""
@@ -437,7 +442,7 @@ module EnteralNutrition =
 
             <Box sx={flexOverflowSx}>
                 <Typography sx={summaryLabelSx}>{props.nutritionContext.Filter.Generic |> Option.defaultValue slot.Label}</Typography>
-                {adminSummary}
+                {totalsChips}
                 <Box sx={autoMarginSx}>
                     {if props.prescribed then prescribedChip else null}
                     {removeButton}
@@ -552,6 +557,7 @@ module EnteralNutrition =
                     localizationTerms = props.localizationTerms
                     onRemove = Some(fun () -> props.nutrition.RemoveSlot slot.Id)
                     prescribed = slot.Prescribed
+                    totalsContexts = slot.TotalsContexts
                     offers = offers
                     addOffer = addOffer
                     busy = busy

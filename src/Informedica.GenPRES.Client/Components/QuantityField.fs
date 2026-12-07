@@ -268,6 +268,15 @@ module QuantityField =
 
 
     // a range that picks its median on a click shows the pointer cursor of a button
+    // DEMO (nutrition layout proposal): an outlined select of the nutrition page takes the width of its column
+    let private outlinedFieldSx =
+        {|
+            display = "flex"
+            width = "100%"
+            minWidth = 150
+        |}
+
+
     let medianSx =
         {| growSx with
             cursor = "pointer"
@@ -515,6 +524,16 @@ module QuantityField =
             | Navigable steps, [| ("range", _) |] when not disabled -> steps.median
             | _ -> None
 
+        // DEMO (nutrition layout proposal): on the nutrition page a field without step buttons looks like the other
+        // selects there, outlined with its label in the border, instead of a caption above a grey field
+        let plainOutlined =
+            asChip
+            && (
+                match props.mode with
+                | Navigable _ -> false
+                | _ -> steps.IsNone
+            )
+
         let select =
             SimpleSelect.View
                 {|
@@ -536,7 +555,7 @@ module QuantityField =
                     busy = props.busy
                     placeholder = Some props.texts.pickValue
                     placeholderValue = None
-                    outlined = false
+                    outlined = plainOutlined
                 |}
 
         // the step buttons are disabled while the field is disabled, such as while a request runs
@@ -725,6 +744,12 @@ module QuantityField =
                 <Typography variant="caption" color="text.secondary" data-part="label">{props.label}</Typography>
                 <Box sx={chipRowSx}>{chip}</Box>
             </Box>
+            """
+        elif plainOutlined then
+            JSX.jsx
+                $"""
+            import Box from '@mui/material/Box';
+            <Box sx={outlinedFieldSx}>{value}</Box>
             """
         else
             fieldView

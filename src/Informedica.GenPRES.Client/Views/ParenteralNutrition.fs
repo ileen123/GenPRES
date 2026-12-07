@@ -47,6 +47,8 @@ module ParenteralNutrition =
                 onRemove: (unit -> unit) option
                 // DEMO (nutrition layout proposal): the order of the slot is in the plan already.
                 prescribed: bool
+                // DEMO (issue #2262): the orders counted in the totals in the header
+                totalsContexts: OrderContext[]
                 busy: bool
             |})
         =
@@ -220,10 +222,13 @@ module ParenteralNutrition =
             | None -> null
 
         let summary =
-            let adminSummary =
-                match props.nutritionContext.Scenarios with
-                | [| sc |] -> adminSummary sc.Order
-                | _ -> null
+            // DEMO (issue #2262): the header shows the totals with their icons instead of the frequency and dose
+            let totalsChips =
+                SlotTotals.View
+                    {|
+                        contexts = props.totalsContexts
+                        plan = props.plan
+                    |}
 
             JSX.jsx
                 $"""
@@ -232,7 +237,7 @@ module ParenteralNutrition =
 
             <Box sx={flexOverflowSx}>
                 <Typography sx={summaryLabelSx}>{slot.Label}</Typography>
-                {adminSummary}
+                {totalsChips}
                 <Box sx={autoMarginSx}>
                     {if props.prescribed then prescribedChip else null}
                     {removeButton}
@@ -309,6 +314,7 @@ module ParenteralNutrition =
                     localizationTerms = props.localizationTerms
                     onRemove = Some(fun () -> props.nutrition.RemoveSlot slot.Id)
                     prescribed = slot.Prescribed
+                    totalsContexts = slot.TotalsContexts
                     busy = props.busy || slot.Prescribing
                 |}
 

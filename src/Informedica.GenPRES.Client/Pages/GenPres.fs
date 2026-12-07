@@ -543,5 +543,6 @@ module GenPres =
             {totalsView}
             {disclaimerDialog}
             {sessionGateDialog}
+            {Views.Birthday.View()}
         </Box>
         """

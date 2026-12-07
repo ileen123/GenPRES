@@ -60,6 +60,9 @@ module Client =
             Prescribing: bool
             /// DEMO (nutrition layout proposal): whether the order of this slot is in the plan already.
             Prescribed: bool
+            /// DEMO (issue #2262): the order of the slot with its linked orders turned on, as counted in the totals; empty
+            /// while the slot is not narrowed to a single order.
+            TotalsContexts: OrderContext[]
         }
 
 
@@ -258,6 +261,11 @@ module Client =
                 PrescribeOrderId = prescribes
                 Prescribing = adding = Some id
                 Prescribed = slotInPlan state id
+                TotalsContexts =
+                    match slot |> OrderContextState.workbenchContext with
+                    | Some ctx when ctx |> Models.OrderContext.contribution |> Option.isSome ->
+                        Array.append [| ctx |] (slot |> OrderContextState.linkedTurnedOn)
+                    | _ -> [||]
             }
         )
 

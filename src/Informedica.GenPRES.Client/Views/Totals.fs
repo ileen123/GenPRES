@@ -480,6 +480,58 @@ module Totals =
         """
 
 
+    // each cell keeps its text on one line with less room at the sides, so every row is one line high and the rows
+    // of the tables next to each other line up
+    let private rowCellSx =
+        {|
+            height = "2.75rem"
+            verticalAlign = "middle"
+            whiteSpace = "nowrap"
+            paddingX = 1
+        |}
+
+
+    let private nameLabelSx =
+        {|
+            display = "inline-flex"
+            alignItems = "center"
+            gap = 0.75
+        |}
+
+
+    // keeps the names of the rows in line when a row has no icon
+    let private iconSpaceSx =
+        {|
+            display = "inline-block"
+            width = 18
+            flexShrink = 0
+        |}
+
+
+    // the name of a total, after its icon (issue #2262); a total without an icon keeps the room of one
+    let private nameLabel name =
+        let icon =
+            match Components.TotalIcon.ofName name with
+            | Some icon -> icon
+            | None ->
+                JSX.jsx
+                    $"""
+                import Box from '@mui/material/Box';
+                <Box component="span" sx={iconSpaceSx} />
+                """
+
+        let text = [| Normal name |] |> typoGraphy None
+
+        JSX.jsx
+            $"""
+        import Box from '@mui/material/Box';
+        <Box sx={nameLabelSx}>
+            {icon}
+            {text}
+        </Box>
+        """
+
+
     [<JSX.Component>]
     let View
         (props:
@@ -557,9 +609,10 @@ module Totals =
         React.useEffect ((fun () -> fun () -> timerRef.current |> Option.iter JS.clearTimeout), [||])
 
         let mapRow (totals: Totals) row =
+            // every cell has the same height, so the rows of the tables next to each other line up
             let cell sx content =
                 {|
-                    sx = box sx
+                    sx = box [| box rowCellSx; box sx |]
                     content = box content
                 |}
 
@@ -577,7 +630,7 @@ module Totals =
                     key = if isChanged then $"%s{name}-%i{flash.revision}" else name
                     cells =
                         [|
-                            [| Normal name |] |> typoGraphy None |> cell noFlashSx
+                            nameLabel name |> cell noFlashSx
                             items[0 .. (items.Length - 2)]
                             |> typoGraphy color
                             |> cell (if isChanged then flashSx else box noFlashSx)
