@@ -586,6 +586,27 @@ module NutritionSlot =
         """
 
 
+    /// A slot card with the busy layer over it while its slot is loading (issue #2286).
+    let busySlotCard (loading: bool) (content: JSX.Element) =
+        let cardSx =
+            {|
+                borderRadius = 2
+                overflow = "clip"
+                position = "relative"
+            |}
+
+        let busy = Components.Disabled.busyLayer loading
+
+        JSX.jsx
+            $"""
+        import Paper from '@mui/material/Paper';
+        <Paper variant="outlined" sx={cardSx}>
+            {content}
+            {busy}
+        </Paper>
+        """
+
+
     /// The content of an open slot card, with room around it, and its footer last.
     let slotBody (content: JSX.Element) (footer: JSX.Element) =
         let bodySx = {| paddingX = 1 |}

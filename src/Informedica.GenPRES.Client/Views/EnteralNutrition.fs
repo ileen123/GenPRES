@@ -282,6 +282,8 @@ module EnteralNutrition =
                 prescribed: bool
                 // DEMO (issue #2262): the orders counted in the totals in the header
                 totalsContexts: OrderContext[]
+                // whether a request for the slot is under way, so the card shows the busy layer
+                loading: bool
                 // The offers of the feeding that are switched on.
                 offers: JSX.Element[]
                 // The button with the menu of the offers that are switched off; None when every offer is on.
@@ -463,7 +465,7 @@ module EnteralNutrition =
                 summaryId = None
                 highlightOnlyWhenOpen = true
             |}
-        |> slotCard
+        |> busySlotCard props.loading
 
 
     /// Shows the enteral section: a card per feeding slot, as the parenteral section shows a card per
@@ -558,6 +560,10 @@ module EnteralNutrition =
                     onRemove = Some(fun () -> props.nutrition.RemoveSlot slot.Id)
                     prescribed = slot.Prescribed
                     totalsContexts = slot.TotalsContexts
+                    loading =
+                        match slot.Context with
+                        | OrderContextMachine.OrderContextView.Changing _ -> true
+                        | _ -> false
                     offers = offers
                     addOffer = addOffer
                     busy = busy

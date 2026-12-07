@@ -281,6 +281,8 @@ module GenPres =
             Components.Disabled.View
                 {|
                     isDisabled = pageDisabled
+                    // the nutrition page shows the busy layer over the card that is loading, not over the page
+                    showBusy = props.page <> Global.Pages.Nutrition
                     children =
                         JSX.jsx
                             $"""

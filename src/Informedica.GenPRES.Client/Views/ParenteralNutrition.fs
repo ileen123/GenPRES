@@ -49,6 +49,8 @@ module ParenteralNutrition =
                 prescribed: bool
                 // DEMO (issue #2262): the orders counted in the totals in the header
                 totalsContexts: OrderContext[]
+                // whether a request for the slot is under way, so the card shows the busy layer
+                loading: bool
                 busy: bool
             |})
         =
@@ -260,7 +262,7 @@ module ParenteralNutrition =
                 summaryId = None
                 highlightOnlyWhenOpen = true
             |}
-        |> slotCard
+        |> busySlotCard props.loading
 
 
     /// Shows the parenteral section: a heading with the print button, a collapsible panel per slot, and
@@ -315,6 +317,10 @@ module ParenteralNutrition =
                     onRemove = Some(fun () -> props.nutrition.RemoveSlot slot.Id)
                     prescribed = slot.Prescribed
                     totalsContexts = slot.TotalsContexts
+                    loading =
+                        match slot.Context with
+                        | OrderContextMachine.OrderContextView.Changing _ -> true
+                        | _ -> false
                     busy = props.busy || slot.Prescribing
                 |}
 
